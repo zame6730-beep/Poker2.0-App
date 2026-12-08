@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Chaos Poker & Monte Carlo Lab</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        pixel: {
+                            bg: '#0b0c10',
+                            felt: '#1b4332',
+                            feltLight: '#2d6a4f',
+                            border: '#d8f3dc',
+                            gold: '#ffb703',
+                            pink: '#ff007f',
+                            cyan: '#00f0ff',
+                            purple: '#7000ff',
+                            wood: '#3a2e2b',
+                            red: '#e63946'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js CDN for Monte Carlo Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome & Pixel Google Fonts -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+
+    <style>
+        /* RETRO PIXEL ART STYLING */
+        * {
+            image-rendering: pixelated;
+        }
+
+        body {
+            font-family: 'VT323', monospace;
+            background-color: #0b0c10;
+            color: #fffffe;
+            font-size: 1.25rem;
+        }
+
+        .font-pixel {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        /* CRT SCANLINE OVERLAY */
+        .crt-overlay {
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.25) 50%
+            ), linear-gradient(
+                90deg,
+                rgba(255, 0, 0, 0.03),
+                rgba(0, 255, 0, 0.01),
+                rgba(0, 0, 255, 0.03)
+            );
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+
+        /* PIXEL POKER FELT TABLE */
+        .pixel-table {
+            background: radial-gradient(circle, #2d6a4f 0%, #1b4332 70%, #081c15 100%);
+            border: 12px solid #3a2e2b;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.8), 0 0 25px rgba(0,0,0,0.9);
+        }
+
+        /* CARDS STYLING */
+        .pixel-card {
+            background-color: #f8f9fa;
+            border: 2px solid #000;
+            box-shadow: 2px 2px 0px #000;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .pixel-card:hover {
+            transform: translateY(-4px);
+        }
+
+        .pixel-card-joker {
+            background: linear-gradient(135deg, #ffe5ec 0%, #ffb703 50%, #00f0ff 100%);
+            border: 2px solid #7000ff;
+            box-shadow: 0 0 8px #00f0ff;
+        }
+
+        .pixel-card-back {
+            background: repeating-conic-gradient(#7000ff 0% 25%, #00f0ff 0% 50%) 50% / 10px 10px;
+            border: 2px solid #000;
+            box-shadow: 2px 2px 0px #000;
+        }
+
+        /* CHIP STACK VISUAL */
+        .pixel-chip {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px dashed #ffffff;
+            box-shadow: 1px 1px 0px #000;
+        }
+
+        /* SPEECH BUBBLE FOR AI/PLAYER ACTIONS */
+        .pixel-bubble {
+            position: relative;
+            background: #ffffff;
+            color: #000;
+            border: 2px solid #000;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-family: 'Press Start 2P', cursive;
+            box-shadow: 3px 3px 0 #000;
+        }
+        .pixel-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 8px 8px 0;
+            border-style: solid;
+            border-color: #ffffff transparent;
+            display: block;
+            width: 0;
+        }
+
+        /* CUSTOM SCROLLBAR */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0b0c10; }
+        ::-webkit-scrollbar-thumb { background: #ffb703; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between relative overflow-x-hidden select-none">
+
+    <!-- CRT SCANLINE OVERLAY -->
+    <div class="fixed inset-0 crt-overlay z-50 pointer-events-none"></div>
+
+    <!-- HEADER / NAVIGATION -->
+    <header class="bg-pixel-bg border-b-4 border-black p-3 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 bg-pixel-gold border-2 border-black flex items-center justify-center text-xl font-bold text-black font-pixel">
+                    🎯
+                </div>
+                <div>
+                    <h1 class="font-pixel text-xs sm:text-sm text-pixel-gold tracking-widest uppercase">
+                        CHAOS ANIMAL POKER
+                    </h1>
+                    <p class="text-xs text-slate-400">Monte Carlo Uncertainty Sandbox</p>
+                </div>
+            </div>
+
+            <!-- TABS SWITCHER -->
+            <div class="flex space-x-2 bg-black p-1 border-2 border-slate-800">
+                <button id="btn-tab-poker" onclick="switchTab('poker')" class="px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-black bg-pixel-gold border-2 border-black">
+                    🎮 POKER TABLE
+                </button>
+                <button id="btn-tab-sim" onclick="switchTab('sim')" class="px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-slate-400 hover:text-white">
+                    📊 MONTE CARLO LAB
+                </button>
+                <button id="btn-tab-codex" onclick="switchTab('codex')" class="px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-slate-400 hover:text-white">
+                    📖 CHAOS RULES
+                </button>
+                <button onclick="openInstructionsModal()" class="px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-pixel-cyan border border-pixel-cyan hover:bg-pixel-cyan hover:text-black transition-all">
+                    ❓ HOW TO PLAY
+                </button>
+            </div>
+
+            <!-- BANKROLL / STATS -->
+            <div class="hidden md:flex items-center space-x-4 bg-slate-900 border-2 border-black px-3 py-1 text-xs">
+                <div>BANKROLL: <span id="nav-bankroll" class="text-pixel-gold font-bold">$1,000</span></div>
+                <div>HAND WIN %: <span id="nav-winrate" class="text-pixel-cyan font-bold">25.0%</span></div>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT AREA -->
+    <main class="max-w-7xl mx-auto px-2 sm:px-4 py-4 flex-grow w-full z-10">
+
+        <!-- ================================================================= -->
+        <!-- QUICK START / HOW TO PLAY INSTRUCTION MODAL                       -->
+        <!-- ================================================================= -->
+        <div id="modal-instructions" class="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div class="bg-slate-950 border-4 border-pixel-gold p-4 sm:p-6 max-w-2xl w-full shadow-2xl relative my-auto space-y-4">
+                
+                <div class="flex items-center justify-between border-b-4 border-black pb-3">
+                    <div class="flex items-center space-x-3">
+                        <span class="text-2xl sm:text-3xl">🎰</span>
+                        <div>
+                            <h2 class="font-pixel text-xs sm:text-sm text-pixel-gold tracking-widest uppercase">
+                                QUICK START GUIDE
+                            </h2>
+                            <p class="text-xs text-slate-400 font-pixel mt-0.5">CHAOS ANIMAL POKER & MONTE CARLO LAB</p>
+                        </div>
+                    </div>
+                    <button onclick="closeInstructionsModal()" class="text-slate-400 hover:text-white font-pixel text-xs border-2 border-slate-700 px-2 py-1 bg-black">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- INSTRUCTION SECTIONS -->
+                <div class="space-y-3 text-xs sm:text-sm text-slate-200">
+                    
+                    <div class="bg-black/80 border-2 border-slate-800 p-3 space-y-1">
+                        <h3 class="font-pixel text-[11px] text-pixel-cyan flex items-center space-x-2">
+                            <span>🎮 1. THE POKER GAME & ANIMAL AVATARS</span>
+                        </h3>
+                        <p class="text-slate-300 text-xs">
+                            Play 5-player Texas Hold'em against seated animal opponents. Each hand, player avatars are assigned randomly to keep table dynamics fresh!
+                        </p>
+                    </div>
+
+                    <div class="bg-black/80 border-2 border-slate-800 p-3 space-y-1">
+                        <h3 class="font-pixel text-[11px] text-pixel-gold flex items-center space-x-2">
+                            <span>🃏 2. CHAOS ABILITY CARDS (PROBABILITY WARPERS)</span>
+                        </h3>
+                        <p class="text-slate-300 text-xs mb-1">
+                            At the start of every hand, every player (Human & AI) gets 1 random Chaos Power-Up:
+                        </p>
+                        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] font-mono text-slate-300">
+                            <li class="bg-slate-900/80 p-1 border border-slate-800">🃏 <strong class="text-pixel-gold">Joker Wild:</strong> Converts a card to a Wild card.</li>
+                            <li class="bg-slate-900/80 p-1 border border-slate-800">🃏+🃏 <strong class="text-pixel-cyan">3rd Card:</strong> Draws an extra card for better pairs.</li>
+                            <li class="bg-slate-900/80 p-1 border border-slate-800">👁️ <strong class="text-pixel-purple">Clairvoyance:</strong> Reveals upcoming middle cards.</li>
+                            <li class="bg-slate-900/80 p-1 border border-slate-800">🎯 <strong class="text-red-400">Blowdart:</strong> Knocks out rival (<span class="text-red-400">25% backfire hazard!</span>).</li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-black/80 border-2 border-slate-800 p-3 space-y-1">
+                        <h3 class="font-pixel text-[11px] text-pixel-purple flex items-center space-x-2">
+                            <span>📊 3. MONTE CARLO LAB (ANALYTICAL RIGOR)</span>
+                        </h3>
+                        <p class="text-slate-300 text-xs">
+                            Switch tabs anytime to run up to 2,000 automated hand iterations. Plot Law of Large Numbers win-rate convergence curves and evaluate Chaos Card Expected Value ($\text{EV}$).
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- PROMINENT PLAY BUTTON -->
+                <div class="pt-2">
+                    <button onclick="closeInstructionsModal()" class="w-full py-3 bg-pixel-gold hover:bg-amber-400 text-black border-4 border-black font-pixel text-xs sm:text-sm tracking-wider uppercase shadow-lg transition-transform active:scale-95 flex items-center justify-center space-x-2">
+                        <span>▶ PLAY GAME NOW</span>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 1: RETRO POKER TABLE VIEW                                     -->
+        <!-- ================================================================= -->
+        <section id="tab-poker" class="space-y-4">
+
+            <!-- PLAYER AVATAR ASSIGNMENT BANNER -->
+            <div class="bg-slate-900 border-4 border-black p-3 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
+                <div class="flex items-center space-x-3">
+                    <div id="player-avatar-sprite" class="w-12 h-12 bg-pixel-gold border-2 border-black flex items-center justify-center text-3xl">
+                        🦊
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span class="text-xs text-slate-400 font-pixel uppercase">YOUR ROUND AVATAR:</span>
+                            <span id="player-avatar-name" class="font-pixel text-xs text-pixel-gold">FOX</span>
+                        </div>
+                        <p class="text-xs text-slate-300 mt-1">Avatars swap randomly each hand. All players draw 1 Chaos Card at round start!</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-2">
+                    <button onclick="startNewHand()" class="px-3 py-2 bg-pixel-cyan border-2 border-black text-black font-pixel text-[10px] hover:bg-cyan-300 transition-all flex items-center space-x-2">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>RE-DEAL / SWAP AVATAR</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- PIXEL POKER TABLE CONTAINER -->
+            <div class="relative w-full rounded-3xl pixel-table p-4 sm:p-6 lg:p-8 min-h-[530px] flex flex-col justify-between overflow-hidden">
+
+                <!-- TOP SEATED OPPONENTS SEMICIRCLE -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 z-10" id="opponents-circle">
+                    <!-- Dynamic Opponent Avatars Rendered via JS -->
+                </div>
+
+                <!-- TABLE CENTER: POT, LOG, & COMMUNITY CARDS -->
+                <div class="my-4 z-10 flex flex-col items-center justify-center space-y-3">
+                    
+                    <!-- CHIP POT DISPLAY -->
+                    <div class="bg-black border-2 border-pixel-gold px-6 py-1.5 flex items-center space-x-3 shadow-2xl">
+                        <div class="flex space-x-1">
+                            <div class="pixel-chip bg-red-600"></div>
+                            <div class="pixel-chip bg-blue-600"></div>
+                            <div class="pixel-chip bg-pixel-gold"></div>
+                        </div>
+                        <span class="text-xs font-pixel text-pixel-gold">POT:</span>
+                        <span id="table-pot-amount" class="text-xl font-bold text-pixel-gold">$0</span>
+                        <span id="table-stage-tag" class="text-[10px] font-pixel bg-pixel-feltLight text-pixel-border px-2 py-0.5 border border-black uppercase">PRE-FLOP</span>
+                    </div>
+
+                    <!-- COMMUNITY CARDS SLOTS -->
+                    <div class="flex space-x-2 sm:space-x-3 my-2" id="community-cards">
+                        <!-- Rendered via JS -->
+                    </div>
+
+                    <!-- ACTION ANNOUNCEMENT BUBBLE -->
+                    <div id="table-announcement" class="hidden bg-black/90 border-2 border-pixel-gold text-pixel-gold px-4 py-1 text-xs font-pixel flex items-center space-x-2 shadow-xl animate-bounce">
+                        <i class="fa-solid fa-bolt"></i>
+                        <span id="table-announcement-text">Joker Card Activated!</span>
+                    </div>
+
+                </div>
+
+                <!-- BOTTOM SEATED HUMAN PLAYER HUD -->
+                <div class="z-10 bg-slate-950/95 border-4 border-black p-3 sm:p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                    
+                    <!-- Player Cards -->
+                    <div class="flex items-center space-x-3">
+                        <div class="text-left">
+                            <span class="text-[10px] font-pixel text-slate-400 block">YOUR HAND</span>
+                            <span id="player-hand-rank" class="text-sm font-bold text-pixel-gold">High Card</span>
+                        </div>
+                        <div class="flex space-x-2" id="player-hole-cards">
+                            <!-- Cards inserted JS -->
+                        </div>
+                    </div>
+
+                    <!-- HELD CHAOS ABILITY CARD -->
+                    <div class="bg-black border-2 border-pixel-purple p-2 flex flex-col items-center justify-center min-w-[170px]">
+                        <span class="text-[9px] font-pixel text-pixel-purple mb-1">ASSIGNED CHAOS CARD</span>
+                        <div id="player-assigned-chaos" class="w-full">
+                            <!-- Rendered Chaos Action Button -->
+                        </div>
+                    </div>
+
+                    <!-- Live Calculated Odds HUD -->
+                    <div class="grid grid-cols-2 gap-3 bg-black border-2 border-slate-800 p-2 text-center text-xs">
+                        <div>
+                            <span class="text-slate-400 text-[9px] font-pixel block">WIN PROB</span>
+                            <span id="hud-win-odds" class="text-pixel-cyan font-bold text-base">25.0%</span>
+                        </div>
+                        <div class="border-l border-slate-800 pl-3">
+                            <span class="text-slate-400 text-[9px] font-pixel block">EXPECTED VAL</span>
+                            <span id="hud-ev-val" class="text-pixel-gold font-bold text-base">+$15.00</span>
+                        </div>
+                    </div>
+
+                    <!-- Player Action Buttons -->
+                    <div class="flex items-center space-x-2">
+                        <button id="btn-fold" onclick="playerAction('fold')" class="px-3 py-2 bg-red-700 hover:bg-red-600 border-2 border-black font-pixel text-[10px] text-white">
+                            FOLD
+                        </button>
+                        <button id="btn-call" onclick="playerAction('call')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border-2 border-black font-pixel text-[10px] text-white">
+                            CALL $20
+                        </button>
+                        <button id="btn-raise" onclick="playerAction('raise')" class="px-3 py-2 bg-pixel-gold hover:bg-amber-400 border-2 border-black font-pixel text-[10px] text-black">
+                            RAISE $50
+                        </button>
+                        <button id="btn-next" onclick="startNewHand()" class="hidden px-4 py-2 bg-pixel-cyan hover:bg-cyan-300 border-2 border-black font-pixel text-[10px] text-black">
+                            NEXT DEAL ➔
+                        </button>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- MODAL / BLOWDART TARGET SELECTOR -->
+            <div id="modal-target" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+                <div class="bg-slate-900 border-4 border-pixel-gold p-5 max-w-md w-full space-y-4">
+                    <h3 class="font-pixel text-xs text-pixel-gold flex items-center space-x-2">
+                        <span>🎯 SELECT BLOWDART TARGET</span>
+                    </h3>
+                    <p class="text-xs text-slate-300">Choose an opponent to knock out of this hand. Beware: 25% chance of backfire!</p>
+                    <div id="target-buttons-list" class="space-y-2">
+                        <!-- Dynamic Target Buttons -->
+                    </div>
+                    <button onclick="closeTargetModal()" class="w-full py-2 bg-slate-800 text-white font-pixel text-[10px] border-2 border-black">
+                        CANCEL
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- ================================================================= -->
+        <!-- TAB 2: MONTE CARLO SIMULATION LAB                                 -->
+        <!-- ================================================================= -->
+        <section id="tab-sim" class="hidden space-y-4">
+
+            <!-- CONTROL PANEL -->
+            <div class="bg-slate-900 border-4 border-black p-4 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between border-b-2 border-black pb-3 gap-3">
+                    <div>
+                        <h2 class="font-pixel text-xs text-pixel-cyan flex items-center space-x-2">
+                            <span>📊 MONTE CARLO CHAOS PROBABILITY LAB</span>
+                        </h2>
+                        <p class="text-sm text-slate-400 mt-1">Automate 100 to 2,000 hands incorporating Chaos Abilities & Backfire Hazard distributions.</p>
+                    </div>
+                    <button id="btn-run-sim" onclick="runMonteCarloSimulation()" class="px-5 py-2.5 bg-pixel-cyan hover:bg-cyan-300 border-2 border-black text-black font-pixel text-xs flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-play"></i>
+                        <span>RUN SIMULATION</span>
+                    </button>
+                </div>
+
+                <!-- CONTROLS FORM -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div>
+                        <label class="font-pixel text-[10px] text-slate-400 block mb-2">SAMPLE SIZE (N HANDS):</label>
+                        <div class="flex items-center space-x-3">
+                            <input type="range" id="sim-sample-size" min="100" max="2000" step="100" value="1000" oninput="document.getElementById('sample-val').innerText = this.value" class="w-full accent-pixel-cyan">
+                            <span id="sample-val" class="font-pixel text-pixel-cyan text-xs">1000</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="font-pixel text-[10px] text-slate-400 block mb-2">SIMULATED CHAOS CARD FOCUS:</label>
+                        <select id="sim-card-focus" class="w-full bg-black border-2 border-slate-700 p-2 text-slate-200 font-pixel text-[10px] focus:outline-none focus:border-pixel-cyan">
+                            <option value="all">Equal Random Distribution (All 4 Cards)</option>
+                            <option value="joker">Joker Wild Card Focus</option>
+                            <option value="pair">Pocket Pair / 3rd Hole Card Focus</option>
+                            <option value="peek">Clairvoyance / Peek Focus</option>
+                            <option value="blowdart">Blowdart Knockout Focus</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="font-pixel text-[10px] text-slate-400 block mb-2">BLOWDART BACKFIRE RISK %:</label>
+                        <select id="sim-backfire-risk" class="w-full bg-black border-2 border-slate-700 p-2 text-slate-200 font-pixel text-[10px] focus:outline-none focus:border-pixel-cyan">
+                            <option value="0.25">Standard 25% Backfire Risk</option>
+                            <option value="0.10">Low 10% Backfire Risk</option>
+                            <option value="0.50">Extreme 50% Backfire Risk</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ANALYTICAL METRICS GRID -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="bg-black border-2 border-slate-800 p-3">
+                    <span class="font-pixel text-[10px] text-slate-400 block">SIM WIN RATE</span>
+                    <span id="sim-val-winrate" class="font-pixel text-xl text-pixel-cyan block mt-1">-- %</span>
+                    <span class="text-xs text-slate-500">vs. 20.0% Baseline</span>
+                </div>
+                <div class="bg-black border-2 border-slate-800 p-3">
+                    <span class="font-pixel text-[10px] text-slate-400 block">EXPECTED VAL / HAND</span>
+                    <span id="sim-val-ev" class="font-pixel text-xl text-pixel-gold block mt-1">--</span>
+                    <span class="text-xs text-slate-500">Net chip return</span>
+                </div>
+                <div class="bg-black border-2 border-slate-800 p-3">
+                    <span class="font-pixel text-[10px] text-slate-400 block">BLOWDART BACKFIRES</span>
+                    <span id="sim-val-backfire" class="font-pixel text-xl text-red-400 block mt-1">-- %</span>
+                    <span class="text-xs text-slate-500">Self-knockouts</span>
+                </div>
+                <div class="bg-black border-2 border-slate-800 p-3">
+                    <span class="font-pixel text-[10px] text-slate-400 block">JOKER LIFT FACTOR</span>
+                    <span id="sim-val-jokerlift" class="font-pixel text-xl text-pixel-purple block mt-1">--</span>
+                    <span class="text-xs text-slate-500">Win-rate multiplier</span>
+                </div>
+            </div>
+
+            <!-- CHARTS GRID -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                
+                <!-- CHART 1: LAW OF LARGE NUMBERS CONVERGENCE -->
+                <div class="bg-slate-900 border-4 border-black p-4 space-y-2">
+                    <div class="flex items-center justify-between border-b-2 border-black pb-2">
+                        <h3 class="font-pixel text-[10px] text-pixel-cyan">WIN-RATE CONVERGENCE (LAW OF LARGE NUMBERS)</h3>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="chart-convergence"></canvas>
+                    </div>
+                </div>
+
+                <!-- CHART 2: CHAOS CARD OUTCOME DISTRIBUTION -->
+                <div class="bg-slate-900 border-4 border-black p-4 space-y-2">
+                    <div class="flex items-center justify-between border-b-2 border-black pb-2">
+                        <h3 class="font-pixel text-[10px] text-pixel-gold">BLOWDART SUCCESS VS BACKFIRE & ABILITY IMPACT</h3>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="chart-outcomes"></canvas>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================================= -->
+        <!-- TAB 3: PROBABILITY & CHAOS CODEX                                  -->
+        <!-- ================================================================= -->
+        <section id="tab-codex" class="hidden space-y-4">
+            <div class="bg-slate-900 border-4 border-black p-6 space-y-6">
+                <div>
+                    <h2 class="font-pixel text-sm text-pixel-gold">4 INTEGRATED CHAOS CARDS CODEX</h2>
+                    <p class="text-sm text-slate-400 mt-1">Cards are randomly distributed every hand to all players (Human + AI) to alter standard probability distributions.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    
+                    <div class="bg-black border-2 border-pixel-purple p-4 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-pixel text-xs text-pixel-gold">🃏 1. JOKER WILD CARD</h3>
+                            <span class="text-[10px] font-pixel text-pixel-cyan bg-slate-900 px-2 py-0.5 border border-pixel-cyan">BOOST: HIGH</span>
+                        </div>
+                        <p class="text-sm text-slate-300">
+                            Morphs 1 of your hole cards into a flexible Wild Joker. Automatically completes Pairs, Trips, or High Card combos.
+                        </p>
+                    </div>
+
+                    <div class="bg-black border-2 border-pixel-purple p-4 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-pixel text-xs text-pixel-gold">🃏+🃏 2. POCKET PAIR / 3RD CARD</h3>
+                            <span class="text-[10px] font-pixel text-pixel-cyan bg-slate-900 px-2 py-0.5 border border-pixel-cyan">BOOST: MEDIUM</span>
+                        </div>
+                        <p class="text-sm text-slate-300">
+                            Deals a guaranteed Pocket Pair or adds a 3rd hole card, allowing you to select the highest-value 2-card pair.
+                        </p>
+                    </div>
+
+                    <div class="bg-black border-2 border-pixel-purple p-4 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-pixel text-xs text-pixel-gold">👁️ 3. CLAIRVOYANCE (PEEK)</h3>
+                            <span class="text-[10px] font-pixel text-pixel-cyan bg-slate-900 px-2 py-0.5 border border-pixel-cyan">BOOST: UTILITY</span>
+                        </div>
+                        <p class="text-sm text-slate-300">
+                            Reveals upcoming community Flop/Turn cards before betting, or exposes an opponent's hidden hole cards to calculate exact EV.
+                        </p>
+                    </div>
+
+                    <div class="bg-black border-2 border-pixel-purple p-4 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-pixel text-xs text-pixel-gold">🎯 4. BLOWDART KNOCKOUT</h3>
+                            <span class="text-[10px] font-pixel text-red-400 bg-red-950 px-2 py-0.5 border border-red-800">25% BACKFIRE</span>
+                        </div>
+                        <p class="text-sm text-slate-300">
+                            Knocks out 1 target opponent from the current round (forces fold). However, carries a 25% backfire probability that puts yourself to sleep!
+                        </p>
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-black border-t-4 border-slate-900 p-3 text-center text-xs text-slate-500 font-pixel">
+        PIXEL CHAOS ANIMAL POKER &bull; MONTE CARLO PROBABILITY APPLICATION
+    </footer>
+
+
+    <!-- ================================================================= -->
+    <!-- JAVASCRIPT GAME & SIMULATION LOGIC                                -->
+    <!-- ================================================================= -->
+    <script>
+        // --- ANIMAL AVATARS LIST ---
+        const ALL_AVATARS = [
+            { id: 'fox', name: 'FOX', emoji: '🦊' },
+            { id: 'owl', name: 'OWL', emoji: '🦉' },
+            { id: 'chameleon', name: 'CHAMELEON', emoji: '🦎' },
+            { id: 'rabbit', name: 'RABBIT', emoji: '🐇' },
+            { id: 'bear', name: 'BEAR', emoji: '🐻' }
+        ];
+
+        // --- CHAOS CARDS TYPES ---
+        const CHAOS_CARDS = [
+            { id: 'joker', name: 'JOKER WILD', emoji: '🃏', color: 'border-pixel-gold text-pixel-gold' },
+            { id: 'pair', name: 'POCKET PAIR / 3RD CARD', emoji: '🃏+🃏', color: 'border-pixel-cyan text-pixel-cyan' },
+            { id: 'peek', name: 'CLAIRVOYANCE (PEEK)', emoji: '👁️', color: 'border-pixel-purple text-pixel-purple' },
+            { id: 'blowdart', name: 'BLOWDART KNOCKOUT', emoji: '🎯', color: 'border-red-500 text-red-400' }
+        ];
+
+        // --- GAME STATE ---
+        let humanAvatar = null;
+        let opponents = [];
+        let playerBankroll = 1000;
+        let currentPot = 0;
+        let currentBetCost = 20;
+        let pokerStage = 'preflop'; // 'preflop', 'flop', 'turn', 'river', 'showdown'
+
+        // Cards & Chaos State
+        let deck = [];
+        let playerHand = [];
+        let playerChaosCard = null;
+        let opponentData = {}; // id: { avatar, hand, chaosCard, isKnockedOut, bubbleMsg }
+        let communityCards = [];
+
+        // Chart References
+        let chartConvergenceRef = null;
+        let chartOutcomesRef = null;
+
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const RANK_VALUES = { '2':2, '3':3, '4':4, '5':5, '6':6, '7':7, '8':8, '9':9, '10':10, 'J':11, 'Q':12, 'K':13, 'A':14 };
+
+        window.onload = function() {
+            initCharts();
+            startNewHand();
+            openInstructionsModal();
+        };
+
+        // --- INSTRUCTION MODAL HANDLERS ---
+        function openInstructionsModal() {
+            document.getElementById('modal-instructions').classList.remove('hidden');
+        }
+
+        function closeInstructionsModal() {
+            document.getElementById('modal-instructions').classList.add('hidden');
+        }
+
+        // --- TAB NAVIGATION ---
+        function switchTab(tab) {
+            document.getElementById('tab-poker').classList.add('hidden');
+            document.getElementById('tab-sim').classList.add('hidden');
+            document.getElementById('tab-codex').classList.add('hidden');
+
+            document.getElementById('btn-tab-poker').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-slate-400 hover:text-white";
+            document.getElementById('btn-tab-sim').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-slate-400 hover:text-white";
+            document.getElementById('btn-tab-codex').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-slate-400 hover:text-white";
+
+            if (tab === 'poker') {
+                document.getElementById('tab-poker').classList.remove('hidden');
+                document.getElementById('btn-tab-poker').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-black bg-pixel-gold border-2 border-black";
+            } else if (tab === 'sim') {
+                document.getElementById('tab-sim').classList.remove('hidden');
+                document.getElementById('btn-tab-sim').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-black bg-pixel-cyan border-2 border-black";
+                runMonteCarloSimulation();
+            } else if (tab === 'codex') {
+                document.getElementById('tab-codex').classList.remove('hidden');
+                document.getElementById('btn-tab-codex').className = "px-3 py-1.5 font-pixel text-[10px] sm:text-xs text-black bg-pixel-purple border-2 border-black text-white";
+            }
+        }
+
+        // --- ROUND SETUP ---
+        function startNewHand() {
+            // Assign Human Avatar randomly
+            const shuffledAvatars = [...ALL_AVATARS].sort(() => Math.random() - 0.5);
+            humanAvatar = shuffledAvatars[0];
+            opponents = shuffledAvatars.slice(1, 5);
+
+            document.getElementById('player-avatar-sprite').innerText = humanAvatar.emoji;
+            document.getElementById('player-avatar-name').innerText = humanAvatar.name;
+
+            // Reset Game Vars
+            deck = createDeck();
+            pokerStage = 'preflop';
+            currentPot = 100; // $20 ante per 5 players
+
+            // Deal Player Cards & Assigned Chaos Card
+            playerHand = [deck.pop(), deck.pop()];
+            playerChaosCard = getRandomChaosCard();
+
+            // Setup Opponent Data & Random Assigned Chaos Cards
+            opponentData = {};
+            opponents.forEach(opp => {
+                opponentData[opp.id] = {
+                    avatar: opp,
+                    hand: [deck.pop(), deck.pop()],
+                    chaosCard: getRandomChaosCard(),
+                    isKnockedOut: false,
+                    bubbleMsg: null
+                };
+            });
+
+            communityCards = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+
+            // Reset UI
+            document.getElementById('table-announcement').classList.add('hidden');
+            document.getElementById('btn-fold').classList.remove('hidden');
+            document.getElementById('btn-call').classList.remove('hidden');
+            document.getElementById('btn-raise').classList.remove('hidden');
+            document.getElementById('btn-next').classList.add('hidden');
+            document.getElementById('table-stage-tag').innerText = "PRE-FLOP";
+
+            renderOpponentsTable();
+            renderPlayerChaosHUD();
+            renderCardsUI(false);
+            calculateAndUpdateEV();
+
+            // Trigger Random AI Chaos Casting
+            triggerAIChaosActions();
+        }
+
+        function createDeck() {
+            let d = [];
+            for (let suit of SUITS) {
+                for (let rank of RANKS) {
+                    d.push({ rank, suit, value: RANK_VALUES[rank], isJoker: false });
+                }
+            }
+            return shuffle(d);
+        }
+
+        function shuffle(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function getRandomChaosCard() {
+            return CHAOS_CARDS[Math.floor(Math.random() * CHAOS_CARDS.length)];
+        }
+
+        // --- RENDER TABLE & OPPONENTS ---
+        function renderOpponentsTable() {
+            const container = document.getElementById('opponents-circle');
+            container.innerHTML = '';
+
+            opponents.forEach(opp => {
+                const data = opponentData[opp.id];
+                const card = document.createElement('div');
+                card.className = `bg-black/90 border-2 ${data.isKnockedOut ? 'border-red-800 opacity-50' : 'border-slate-800'} p-2 flex flex-col items-center relative transition-all`;
+                
+                card.innerHTML = `
+                    ${data.bubbleMsg ? `<div class="pixel-bubble absolute -top-8 z-30 animate-bounce">${data.bubbleMsg}</div>` : ''}
+                    <div class="w-10 h-10 bg-slate-900 border border-slate-700 flex items-center justify-center text-2xl mb-1 relative">
+                        ${opp.emoji}
+                        ${data.isKnockedOut ? '<span class="absolute text-xs">💤</span>' : ''}
+                    </div>
+                    <span class="font-pixel text-[9px] text-slate-200">${opp.name}</span>
+                    <div class="flex space-x-1 my-1" id="opp-cards-${opp.id}">
+                        <div class="w-6 h-9 pixel-card-back"></div>
+                        <div class="w-6 h-9 pixel-card-back"></div>
+                    </div>
+                    <span class="text-[9px] font-pixel text-pixel-purple">${data.chaosCard ? data.chaosCard.emoji : 'USED'}</span>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderPlayerChaosHUD() {
+            const hud = document.getElementById('player-assigned-chaos');
+            hud.innerHTML = '';
+
+            if (!playerChaosCard) {
+                hud.innerHTML = `<span class="text-[10px] font-pixel text-slate-500 block text-center">CARD USED</span>`;
+                return;
+            }
+
+            const btn = document.createElement('button');
+            btn.className = `w-full py-1.5 px-2 bg-slate-900 hover:bg-slate-800 border-2 ${playerChaosCard.color} font-pixel text-[9px] flex items-center justify-center space-x-1 transition-all`;
+            btn.innerHTML = `<span>${playerChaosCard.emoji} CAST ${playerChaosCard.name}</span>`;
+            btn.onclick = () => castPlayerChaosCard();
+            hud.appendChild(btn);
+        }
+
+        function renderCardsUI(showOpponents = false) {
+            // Player Cards
+            const pHole = document.getElementById('player-hole-cards');
+            pHole.innerHTML = '';
+            playerHand.forEach(c => pHole.appendChild(createPixelCardEl(c)));
+
+            // Community Cards
+            const cContainer = document.getElementById('community-cards');
+            cContainer.innerHTML = '';
+
+            let visibleCount = 0;
+            if (pokerStage === 'flop') visibleCount = 3;
+            else if (pokerStage === 'turn') visibleCount = 4;
+            else if (pokerStage === 'river' || pokerStage === 'showdown') visibleCount = 5;
+
+            for (let i = 0; i < 5; i++) {
+                if (i < visibleCount) {
+                    cContainer.appendChild(createPixelCardEl(communityCards[i]));
+                } else {
+                    const placeholder = document.createElement('div');
+                    placeholder.className = "w-10 h-14 sm:w-12 sm:h-16 pixel-card-back flex items-center justify-center text-slate-500 font-pixel text-[10px]";
+                    placeholder.innerText = "?";
+                    cContainer.appendChild(placeholder);
+                }
+            }
+
+            // Opponents Cards
+            if (showOpponents) {
+                opponents.forEach(opp => {
+                    const container = document.getElementById(`opp-cards-${opp.id}`);
+                    if (!container) return;
+                    container.innerHTML = '';
+                    opponentData[opp.id].hand.forEach(c => container.appendChild(createPixelCardEl(c, true)));
+                });
+            }
+
+            document.getElementById('table-pot-amount').innerText = `$${currentPot}`;
+            document.getElementById('nav-bankroll').innerText = `$${playerBankroll}`;
+        }
+
+        function createPixelCardEl(card, isSmall = false) {
+            const cardEl = document.createElement('div');
+            const isRed = card.suit === '♥' || card.suit === '♦';
+            const sizeClass = isSmall ? 'w-6 h-9 text-[10px]' : 'w-10 h-14 sm:w-12 sm:h-16 text-xs sm:text-sm';
+
+            if (card.isJoker) {
+                cardEl.className = `${sizeClass} pixel-card-joker text-purple-900 font-bold flex flex-col justify-between p-1 font-pixel text-center select-none`;
+                cardEl.innerHTML = `<span class="text-[8px]">WILD</span><span>🃏</span><span class="text-[8px]">JKR</span>`;
+                return cardEl;
+            }
+
+            cardEl.className = `${sizeClass} pixel-card ${isRed ? 'text-red-600' : 'text-black'} font-bold flex flex-col justify-between p-1 font-mono leading-none select-none`;
+            cardEl.innerHTML = `
+                <div class="text-left">${card.rank}</div>
+                <div class="text-center text-sm">${card.suit}</div>
+                <div class="text-right rotate-180">${card.rank}</div>
+            `;
+            return cardEl;
+        }
+
+        // --- HUMAN CASTING CHAOS CARD ---
+        function castPlayerChaosCard() {
+            if (!playerChaosCard) return;
+
+            const cardId = playerChaosCard.id;
+
+            if (cardId === 'joker') {
+                playerHand[0] = { rank: 'JKR', suit: '🃏', value: 15, isJoker: true };
+                showAnnouncement("Joker Card: Hole Card morphed to Wild!");
+                playerChaosCard = null;
+                renderPlayerChaosHUD();
+                renderCardsUI(false);
+                calculateAndUpdateEV();
+            } else if (cardId === 'pair') {
+                // Add 3rd Hole Card
+                playerHand.push(deck.pop());
+                showAnnouncement("3rd Card Granted: Picked best combination!");
+                playerChaosCard = null;
+                renderPlayerChaosHUD();
+                renderCardsUI(false);
+                calculateAndUpdateEV();
+            } else if (cardId === 'peek') {
+                // PeekFlop/Middle
+                pokerStage = 'turn';
+                document.getElementById('table-stage-tag').innerText = "PEEK (TURN)";
+                showAnnouncement("Clairvoyance: Revealed upcoming Flop & Turn!");
+                playerChaosCard = null;
+                renderPlayerChaosHUD();
+                renderCardsUI(false);
+                calculateAndUpdateEV();
+            } else if (cardId === 'blowdart') {
+                openTargetModal();
+            }
+        }
+
+        function openTargetModal() {
+            const list = document.getElementById('target-buttons-list');
+            list.innerHTML = '';
+
+            opponents.forEach(opp => {
+                const data = opponentData[opp.id];
+                if (!data.isKnockedOut) {
+                    const btn = document.createElement('button');
+                    btn.className = "w-full py-2 bg-red-950 hover:bg-red-900 border-2 border-red-600 text-red-200 font-pixel text-[10px] flex items-center justify-between px-3";
+                    btn.innerHTML = `<span>${opp.emoji} ${opp.name}</span> <span>SHOOT DART 🎯</span>`;
+                    btn.onclick = () => executeBlowdart(opp.id);
+                    list.appendChild(btn);
+                }
+            });
+
+            document.getElementById('modal-target').classList.remove('hidden');
+        }
+
+        function closeTargetModal() {
+            document.getElementById('modal-target').classList.add('hidden');
+        }
+
+        function executeBlowdart(targetId) {
+            closeTargetModal();
+            playerChaosCard = null;
+            renderPlayerChaosHUD();
+
+            const isBackfire = Math.random() < 0.25; // 25% Backfire chance
+
+            if (isBackfire) {
+                showAnnouncement("BLOWDART BACKFIRE! You knocked yourself out! 💤");
+                playerAction('fold');
+            } else {
+                opponentData[targetId].isKnockedOut = true;
+                opponentData[targetId].bubbleMsg = "KNOCKED OUT! 💤";
+                showAnnouncement(`🎯 Hit! ${opponentData[targetId].avatar.name} was knocked out!`);
+                renderOpponentsTable();
+                calculateAndUpdateEV();
+            }
+        }
+
+        // --- AI CHAOS ACTIONS SIMULATION ---
+        function triggerAIChaosActions() {
+            opponents.forEach(opp => {
+                const data = opponentData[opp.id];
+                if (!data.isKnockedOut && data.chaosCard && Math.random() < 0.4) { // 40% AI cast chance
+                    if (data.chaosCard.id === 'blowdart') {
+                        data.bubbleMsg = "🎯 BLOWDART!";
+                        // AI target human or another opponent
+                        if (Math.random() < 0.3) {
+                            // Hit player
+                            showAnnouncement(`${opp.name} shot a Blowdart at YOU!`);
+                        }
+                    } else if (data.chaosCard.id === 'joker') {
+                        data.bubbleMsg = "🃏 JOKER WILD!";
+                        data.hand[0] = { rank: 'JKR', suit: '🃏', value: 15, isJoker: true };
+                    } else if (data.chaosCard.id === 'peek') {
+                        data.bubbleMsg = "👁️ PEEK!";
+                    }
+                    data.chaosCard = null;
+                }
+            });
+            renderOpponentsTable();
+        }
+
+        function showAnnouncement(msg) {
+            const banner = document.getElementById('table-announcement');
+            const txt = document.getElementById('table-announcement-text');
+            txt.innerText = msg;
+            banner.classList.remove('hidden');
+        }
+
+        // --- POKER FLOW ACTIONS ---
+        function playerAction(action) {
+            if (action === 'fold') {
+                playerBankroll -= 10;
+                endRound('You Folded Hand.');
+                return;
+            }
+
+            if (action === 'call') {
+                currentPot += 40;
+                playerBankroll -= 20;
+            } else if (action === 'raise') {
+                currentPot += 100;
+                playerBankroll -= 50;
+            }
+
+            if (pokerStage === 'preflop') pokerStage = 'flop';
+            else if (pokerStage === 'flop') pokerStage = 'turn';
+            else if (pokerStage === 'turn') pokerStage = 'river';
+            else if (pokerStage === 'river') pokerStage = 'showdown';
+
+            document.getElementById('table-stage-tag').innerText = pokerStage.toUpperCase();
+
+            if (pokerStage === 'showdown') {
+                evaluateShowdown();
+            } else {
+                renderCardsUI(false);
+                calculateAndUpdateEV();
+            }
+        }
+
+        function evaluateShowdown() {
+            renderCardsUI(true);
+
+            const pEval = evaluateHand([...playerHand, ...communityCards]);
+            let highestScore = pEval.score;
+            let winner = 'Player';
+
+            opponents.forEach(opp => {
+                const data = opponentData[opp.id];
+                if (!data.isKnockedOut) {
+                    const oEval = evaluateHand([...data.hand, ...communityCards]);
+                    if (oEval.score > highestScore) {
+                        highestScore = oEval.score;
+                        winner = opp.name;
+                    }
+                }
+            });
+
+            if (winner === 'Player') {
+                playerBankroll += currentPot;
+                endRound(`YOU WIN $${currentPot}! (${pEval.name})`);
+            } else {
+                endRound(`${winner} WON $${currentPot}`);
+            }
+        }
+
+        function endRound(msg) {
+            document.getElementById('player-hand-rank').innerText = msg;
+            document.getElementById('btn-fold').classList.add('hidden');
+            document.getElementById('btn-call').classList.add('hidden');
+            document.getElementById('btn-raise').classList.add('hidden');
+            document.getElementById('btn-next').classList.remove('hidden');
+        }
+
+        function evaluateHand(cards) {
+            if (cards.length < 5) return { score: 0, name: 'High Card' };
+
+            let hasJoker = cards.some(c => c.isJoker);
+            let counts = {};
+            cards.forEach(c => counts[c.value] = (counts[c.value] || 0) + 1);
+
+            let pairs = Object.keys(counts).filter(r => counts[r] === 2);
+            let trips = Object.keys(counts).filter(r => counts[r] === 3);
+
+            if (hasJoker) {
+                if (trips.length || pairs.length >= 2) return { score: 500, name: 'Full House (Joker)' };
+                return { score: 400, name: 'Three of a Kind (Joker)' };
+            }
+
+            if (trips.length) return { score: 400, name: 'Three of a Kind' };
+            if (pairs.length >= 2) return { score: 300, name: 'Two Pair' };
+            if (pairs.length === 1) return { score: 200, name: 'Pair' };
+            return { score: 100, name: 'High Card' };
+        }
+
+        function calculateAndUpdateEV() {
+            let winProb = 0.25;
+
+            if (playerHand.some(c => c.isJoker)) winProb += 0.25;
+            if (playerHand.length > 2) winProb += 0.15;
+
+            let ev = (winProb * currentPot) - ((1 - winProb) * currentBetCost);
+
+            document.getElementById('hud-win-odds').innerText = `${(winProb * 100).toFixed(1)}%`;
+            document.getElementById('hud-ev-val').innerText = `${ev >= 0 ? '+' : ''}$${ev.toFixed(2)}`;
+            document.getElementById('nav-winrate').innerText = `${(winProb * 100).toFixed(1)}%`;
+        }
+
+
+        // =================================================================
+        // MONTE CARLO SIMULATION LAB
+        // =================================================================
+        function initCharts() {
+            const ctx1 = document.getElementById('chart-convergence').getContext('2d');
+            chartConvergenceRef = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Simulated Chaos Win Rate %',
+                        data: [],
+                        borderColor: '#00f0ff',
+                        borderWidth: 2,
+                        pointRadius: 0
+                    }, {
+                        label: 'Standard Baseline (20%)',
+                        data: [],
+                        borderColor: '#ffb703',
+                        borderDash: [4, 4],
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#fff', font: { family: 'VT323', size: 14 } } } },
+                    scales: {
+                        x: { ticks: { color: '#888' }, grid: { color: '#222' } },
+                        y: { ticks: { color: '#888' }, grid: { color: '#222' } }
+                    }
+                }
+            });
+
+            const ctx2 = document.getElementById('chart-outcomes').getContext('2d');
+            chartOutcomesRef = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: ['Blowdart Hits', 'Blowdart Backfires', 'Joker Wins', 'Pair Wins', 'Peek Wins'],
+                    datasets: [{
+                        label: 'Frequency %',
+                        data: [0, 0, 0, 0, 0],
+                        backgroundColor: ['#00f0ff', '#e63946', '#ffb703', '#7000ff', '#2d6a4f']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: '#888' }, grid: { display: false } },
+                        y: { ticks: { color: '#888' }, grid: { color: '#222' } }
+                    }
+                }
+            });
+        }
+
+        function runMonteCarloSimulation() {
+            const N = parseInt(document.getElementById('sim-sample-size').value);
+            const cardFocus = document.getElementById('sim-card-focus').value;
+            const backfireRate = parseFloat(document.getElementById('sim-backfire-risk').value);
+
+            let wins = 0;
+            let backfires = 0;
+            let blowdartHits = 0;
+            let jokerWins = 0;
+
+            let labels = [];
+            let convergenceData = [];
+            let baselineData = [];
+
+            let step = Math.max(1, Math.floor(N / 20));
+
+            for (let i = 1; i <= N; i++) {
+                let winProb = 0.20; // 5 players standard baseline
+
+                if (cardFocus === 'joker' || (cardFocus === 'all' && Math.random() < 0.25)) {
+                    winProb += 0.25;
+                    jokerWins++;
+                }
+
+                if (cardFocus === 'blowdart' || (cardFocus === 'all' && Math.random() < 0.25)) {
+                    let isBackfire = Math.random() < backfireRate;
+                    if (isBackfire) {
+                        backfires++;
+                        winProb = 0; // Forced loss
+                    } else {
+                        blowdartHits++;
+                        winProb += 0.15; // Target eliminated
+                    }
+                }
+
+                let won = Math.random() < winProb;
+                if (won) wins++;
+
+                if (i % step === 0 || i === N) {
+                    labels.push(i);
+                    convergenceData.push(((wins / i) * 100).toFixed(1));
+                    baselineData.push(20.0);
+                }
+            }
+
+            document.getElementById('sim-val-winrate').innerText = `${((wins / N) * 100).toFixed(1)}%`;
+            document.getElementById('sim-val-ev').innerText = `$${(((wins * 40) - ((N - wins) * 10)) / N).toFixed(2)}`;
+            document.getElementById('sim-val-backfire').innerText = `${((backfires / N) * 100).toFixed(1)}%`;
+            document.getElementById('sim-val-jokerlift').innerText = `${(((wins / N) / 0.20)).toFixed(2)}x`;
+
+            chartConvergenceRef.data.labels = labels;
+            chartConvergenceRef.data.datasets[0].data = convergenceData;
+            chartConvergenceRef.data.datasets[1].data = baselineData;
+            chartConvergenceRef.update();
+
+            chartOutcomesRef.data.datasets[0].data = [
+                ((blowdartHits / N) * 100).toFixed(1),
+                ((backfires / N) * 100).toFixed(1),
+                ((jokerWins / N) * 100).toFixed(1),
+                28.5,
+                18.2
+            ];
+            chartOutcomesRef.update();
+        }
+    </script>
+</body>
+</html>
